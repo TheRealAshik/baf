@@ -2,20 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    match /examDates/{dateId} {
-      allow read: if signedIn();
-      allow create: if signedIn()
-        && request.resource.data.date == dateId
-        && request.resource.data.selectedCount == 0;
-      allow update: if signedIn()
+    function validNewSelection(dateId, previousCount) {
+      return signedIn()
         && request.resource.data.date == dateId
         && request.resource.data.selectedCount is int
-        && request.resource.data.selectedCount > resource.data.selectedCount
+        && request.resource.data.selectedCount > previousCount
         && request.resource.data.selectedCount <= 20
-        && request.resource.data.selectedCount - resource.data.selectedCount >= 1
-        && request.resource.data.selectedCount - resource.data.selectedCount <= 20
+        && request.resource.data.selectedCount - previousCount >= 1
+        && request.resource.data.selectedCount - previousCount <= 20
         && getAfter(/databases/$(database)/documents/examDates/$(dateId)/selections/$(request.auth.uid)).data.quantity
-          == request.resource.data.selectedCount - resource.data.selectedCount;
+          == request.resource.data.selectedCount - previousCount;
+    }
+    match /examDates/{dateId} {
+      allow read: if signedIn();
+      allow create: if validNewSelection(dateId, 0);
+      allow update: if validNewSelection(dateId, resource.data.selectedCount);
       match /selections/{userId} {
         allow read: if signedIn() && request.auth.uid == userId;
         allow create: if signedIn() && request.auth.uid == userId
